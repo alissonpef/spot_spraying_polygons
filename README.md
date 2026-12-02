@@ -1,51 +1,66 @@
 <a id="readme-top"></a>
 
 <!-- PROJECT SHIELDS -->
+<div align="center">
+
 [![Contributors][contributors-shield]][contributors-url]
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
+[![License: MIT][license-shield]][license-url]
 [![LinkedIn][linkedin-shield]][linkedin-url]
 
-<!-- PROJECT LOGO -->
+</div>
+
+<!-- PROJECT HEADER -->
 <br />
 <div align="center">
-  <a href="https://github.com/alissonpef/spot_spraying_polygons">
-    <img src="assets/logo.png" alt="Logo" width="120" height="120">
-  </a>
+  <h1>Spot Spraying Polygons</h1>
 
-  <h3 align="center">Spot Spraying Polygons</h3>
+  <p>
+    <strong>Adaptive Minimum Rotated Rectangle (MRR) decomposition and geospatial post-processing pipeline converting raw weed detections into UAV-routable GeoJSON spraying polygons.</strong>
+  </p>
 
-  <p align="center">
-    Automatic generation of georeferenced spraying polygons for localized weed management in precision agriculture.
-    <br />
-    <a href="https://github.com/alissonpef/spot_spraying_polygons"><strong>Explore the docs »</strong></a>
-    <br />
-    <br />
-    <a href="https://github.com/alissonpef/spot_spraying_polygons/issues/new?labels=bug">Report Bug</a>
+  <p>
+    <a href="http://sibgrapi.sid.inpe.br/col/sid.inpe.br/sibgrapi/2026/08.31.19.25/doc/thisInformationItemHomePage.html">Paper (SIBGRAPI 2026)</a>
     &middot;
-    <a href="https://github.com/alissonpef/spot_spraying_polygons/issues/new?labels=enhancement">Request Feature</a>
+    <a href="#about-the-project">About</a>
+    &middot;
+    <a href="#built-with">Tech Stack</a>
+    &middot;
+    <a href="#algorithmic-foundations-mrr">Algorithm &amp; Complexity</a>
+    &middot;
+    <a href="#experimental-results">Results</a>
+    &middot;
+    <a href="#getting-started">Getting Started</a>
+    &middot;
+    <a href="#usage">Usage</a>
+    &middot;
+    <a href="#project-structure">Project Structure</a>
   </p>
 </div>
 
 <!-- TABLE OF CONTENTS -->
 <details>
-  <summary>Table of Contents</summary>
+  <summary><strong>Table of Contents</strong></summary>
   <ol>
-    <li><a href="#about-the-project">About The Project</a></li>
-    <li><a href="#system-architecture">System Architecture</a></li>
-    <li><a href="#coverage-algorithms">Coverage Algorithms</a></li>
+    <li>
+      <a href="#about-the-project">About The Project</a>
+      <ul>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
     <li>
       <a href="#algorithmic-foundations-mrr">Algorithmic Foundations (MRR)</a>
       <ul>
-        <li><a href="#1-bounding-box--the-dominant-void-criterion">Bounding Box & The Dominant Void Criterion</a></li>
-        <li><a href="#2-formal-algorithm--pseudocode">Formal Algorithm & Pseudocode</a></li>
+        <li><a href="#1-rotating-calipers--the-dominant-void-criterion">Rotating Calipers &amp; Dominant Void Criterion</a></li>
+        <li><a href="#2-formal-algorithm--pseudocode">Formal Algorithm &amp; Pseudocode</a></li>
         <li><a href="#3-computational-complexity-big-o-analysis">Computational Complexity</a></li>
       </ul>
     </li>
+    <li><a href="#coverage-algorithms">Coverage Algorithms</a></li>
+    <li><a href="#experimental-results">Experimental Results</a></li>
     <li><a href="#metric-suite">Metric Suite</a></li>
-    <li><a href="#technologies">Technologies</a></li>
     <li>
       <a href="#getting-started">Getting Started</a>
       <ul>
@@ -61,7 +76,6 @@
       </ul>
     </li>
     <li><a href="#configuration">Configuration</a></li>
-    <li><a href="#limitations-and-future-work">Limitations and Future Work</a></li>
     <li><a href="#project-structure">Project Structure</a></li>
     <li><a href="#contributing">Contributing</a></li>
     <li><a href="#license">License</a></li>
@@ -69,399 +83,367 @@
   </ol>
 </details>
 
-<!-- ABOUT THE PROJECT -->
+---
+
 ## About The Project
 
-**Spot Spraying Polygons** is a tool designed to solve a crucial problem in modern agriculture: chemical product waste. Indiscriminate broadcast spraying generates financial loss and environmental damage. This tool acts as a **Tactical Profile Translator**, bridging the gap between raw computer vision detections and operational UAV path execution. It converts amorphous, georeferenced weed detection datasets into mathematically robust GeoJSON prescription maps, minimizing the treated area.
+Spot Spraying Polygons bridges computer vision weed detections (e.g., YOLO) and UAV spray execution. Standard wrapping or fixed-grid partitioning produces fragmented edges and acute angles that force frequent drone deceleration and turning maneuvers. This pipeline acts as a **tactical profile translator**, converting irregular GeoJSON detections into orthogonal, flight-ready spraying polygons parameterized by a minimum density threshold ($\rho_{\min}$).
 
-The core pipeline:
-1. **Projection** — Reprojects all input geometries from WGS84 into a metric CRS (UTM, automatically selected from the centroid of the field).
-2. **Clipping / Obstacle Avoidance** — Clips weed detections to the field boundary and optionally removes obstacle areas (with a configurable safety buffer).
-3. **Buffering** — Expands each weed detection by a user-defined safety margin, approximated as a polygon with a configurable number of sides.
-4. **Clustering** — Groups nearby buffered detections into contiguous patches using spatial proximity merging to form coherent treatment patches.
-5. **Coverage** — Applies one of nine smart geometric strategies to produce minimal-area spraying polygons for each patch.
-6. **Geometry repair** — Validates and optionally repairs invalid geometries at each stage using Shapely's `make_valid`.
-7. **Line Routing & Metrics** — Generates zigzag spraying lines using shortest-path algorithms (Dijkstra) to connect passes, and provides a full efficiency report (IoU, turns, overspray waste).
-8. **Export** — Reprojects the final polygons back to WGS84 and writes a GeoJSON `FeatureCollection`, compatible with agricultural drones and sprayer controllers.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## System Architecture
+The geospatial pipeline reprojects WGS84 inputs into an auto-selected metric UTM CRS, clips against field boundaries, subtracts buffered obstacles, dilates target contours by a safety margin, clusters adjacent foci via `STRtree` spatial indexing, applies one of nine coverage strategies, repairs invalid geometries with `make_valid`, generates zigzag spraying lines with Dijkstra connectors, and exports WGS84 GeoJSON `FeatureCollection` files.
 
 ![System Architecture](architecture.png)
 
-*The pipeline transforms computer vision detections into actionable UAV flight paths through a sequence of geometric operations.*
+### Built With
 
-```text
-data/input/
-  weed*.geojson        ← Georeferenced weed detections (one file per field or merged)
-  fields.geojson       ← Agricultural field boundaries
-  obstacles.geojson    ← Optional obstacles (trees, buildings, water bodies)
-
-src/
-  core/                ← AlgorithmConfig dataclass, parameter validation, CRS resolution
-  geo/                 ← Projection, geometry utilities, spatial indexing, extraction
-  algorithms/
-    clustering.py      ← Proximity-based patch grouping
-    factory.py         ← Coverage context builder and rectangle splitting
-    coverage/          ← Nine coverage strategy implementations
-    engine.py          ← Main geometry engine (buffer → cluster → cover → clip → export)
-  pipeline/            ← Field-by-field orchestration
-  io/                  ← GeoJSON I/O utilities
-  cli/
-    main.py            ← spot-spray entry point
-    tasks.py           ← Composite dev / lines / metrics / ui shortcuts
-  utils/
-    pulverization_lines.py   ← Spraying-line generator with zigzag routing and Dijkstra connectors
-    metrics/
-      geometric.py     ← Area, perimeter, turns, straight-line length, coverage waste
-      iou.py           ← Pairwise IoU and weed-capture analysis between methods
-      sensitivity.py   ← MRR sensitivity sweep over fill-ratio and depth parameters
-      statistical.py   ← Likert-scale statistical tests for qualitative evaluation
-  ui/
-    app.py             ← Streamlit application
-    map_renderer.py    ← Folium map builder
-    algorithm_catalog.py ← Method metadata and parameter registry
-    theme.py           ← Global CSS and sidebar styling
-```
+- [![Python][python-shield]][python-url]
+- [![Shapely][shapely-shield]][shapely-url]
+- [![GeoPandas][geopandas-shield]][geopandas-url]
+- [![PyProj][pyproj-shield]][pyproj-url]
+- [![Streamlit][streamlit-shield]][streamlit-url]
+- [![Ruff][ruff-shield]][ruff-url]
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-## Coverage Algorithms
-
-Nine strategies are available, each suited to different field geometries and operational priorities:
-
-| Key | Name | Description |
-|-----|------|-------------|
-| `mrr` | **Minimum Rotated Rectangle** | Fits the tightest possible rotated rectangle to each patch; recursively splits only when the fill ratio falls below a configurable threshold. Minimises area waste and favours long straight passes. |
-| `bcd` | **Boustrophedon Cellular Decomp.** | Decomposes patches into axis-aligned cells for systematic back-and-forth coverage. Suitable for irregular shapes with complex contours. |
-| `fixed-grid` | **Fixed Grid** | Overlays a regular grid on the patch and retains cells above a minimum fill ratio. Simple and repeatable. |
-| `quadtree` | **Quadtree** | Recursively subdivides the bounding box, stopping when a cell is sufficiently filled or reaches a minimum size. Adapts resolution to local weed density. |
-| `strip-based` | **Strip-Based** | Aligns parallel bands to the main axis of the patch. Favours long drone passes and is configurable by strip width and minimum fill. |
-| `convex-hull` | **Convex Hull** | Single convex polygon enclosing all detections. Fast but may include weed-free area. |
-| `concave-hull` | **Concave Hull (Alpha Shape)** | Adaptive concave polygon that follows voids and cutouts; concaveness controlled by alpha radius. |
-| `aabb` | **Axis-Aligned Bounding Box** | Simplest conservative bound; zero rotational overhead for the flight controller. |
-| `morph-closing` | **Morphological Closing** | Applies dilation followed by erosion to smooth patch boundaries and fill small holes; the weed buffer parameter acts as the structuring-element radius. |
-
-All methods support:
-- configurable **weed buffer** and **clustering distance**;
-- configurable **obstacle safety buffer** with automatic subtraction;
-- configurable **minimum polygon area** filter;
-- optional **negative buffer** to shrink the final polygon inward;
-- automatic **geometry repair** at every intermediate stage.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+---
 
 ## Algorithmic Foundations (MRR)
 
-The core contribution of this tool is the **Minimum Rotated Rectangle (MRR)** recursive decomposition. To bridge the gap between computer vision detections (which output arbitrary, highly irregular geometries) and operational UAV path execution (which requires straight, continuous flight lines to minimize turning maneuvers), the algorithm applies rigorous computational geometry. Rather than treating this merely as a systems-level post-processing step, we frame it as an adaptive geometric decomposition layer parameterized by a density threshold $\rho_{min}$.
+This section documents the formal specification, geometric split criterion, and asymptotic complexity of the recursive **Minimum Rotated Rectangle (MRR)** decomposition referenced in the [SIBGRAPI 2026 paper](http://sibgrapi.sid.inpe.br/col/sid.inpe.br/sibgrapi/2026/08.31.19.25/doc/thisInformationItemHomePage.html).
 
-### 1. Bounding Box & The Dominant Void Criterion
+<div align="center">
+  <table>
+    <tr>
+      <td align="center"><img src="assets/figures/mrr_step1.png" width="260" alt="Step 1: Buffered weed foci" /><br /><sub>(a) Buffered weed foci</sub></td>
+      <td align="center"><img src="assets/figures/mrr_step2.png" width="260" alt="Step 2: Initial MRR rejected" /><br /><sub>(b) Initial MRR (&rho; &lt; &rho;<sub>min</sub>)</sub></td>
+      <td align="center"><img src="assets/figures/mrr_step3.png" width="260" alt="Step 3: Dominant void split" /><br /><sub>(c) Bipartition at dominant void</sub></td>
+      <td align="center"><img src="assets/figures/mrr_step4.png" width="260" alt="Step 4: Setback and fusion" /><br /><sub>(d) Setback &amp; clean polygons</sub></td>
+    </tr>
+  </table>
+</div>
 
-For each cluster of weed detections, the algorithm first computes the Convex Hull and, using the Shapely geometric library (which acts as an interface to the GEOS engine), finds the minimum-area enclosing rectangle. Under the hood, the library uses Toussaint's algorithm (known as Rotating Calipers) for this calculation. If this rectangle's fill ratio $\rho$ (weed area / rectangle area) falls below $\rho_{min}$, the region is bipartitioned to improve operational efficiency.
+### 1. Rotating Calipers & The Dominant Void Criterion
 
-The critical step is identifying **the subdivision axis and the largest adjacent void**:
-1. **Candidate Axes Selection:** We extract the two orthogonal axes defined by the edges of the current MRR.
-2. **1D Projection:** The centroids of all internal weed patches are projected mathematically onto both candidate axes, yielding a set of 1D coordinates for each axis.
-3. **Gap Detection:** The projections on each axis are sorted. We compute the Euclidean distances (gaps) between consecutive projected points. The largest contiguous gap across both axes is identified as the **dominant void**.
-4. **The Split:** A cut line is drawn perpendicular to the axis, passing exactly through the midpoint of this dominant void. This guarantees that the split separates the cluster into two tighter geometric sub-groups without intersecting any weed patch. 
+For each spatial cluster $W$ (grouped via `STRtree` within `merge_distance_m`), the algorithm computes the convex hull $H_W$ and extracts the minimum-area enclosing rectangle $R_{\text{current}}$ using Toussaint's **Rotating Calipers** algorithm (via GEOS/Shapely `minimum_rotated_rectangle`).
+
+If the fill ratio $\rho = A(H_W) / A(R_{\text{current}})$ falls below $\rho_{\min}$, the cluster is bipartitioned along its **dominant void**:
+
+1. **Candidate Axes Selection:** Extract the two orthogonal unit axes $A_1, A_2$ defined by the edges of $R_{\text{current}}$.
+2. **1D Centroid Projection:** Project the centroids of all internal weed polygons onto $A_1$ and $A_2$ as scalar coordinates.
+3. **Gap Detection:** Sort the projected coordinates along each axis and compute Euclidean distances between consecutive points. The largest contiguous gap $V_{\max}$ across both axes is selected as the dominant void.
+4. **Significance & Split Execution:** If $V_{\max} \ge \tau_{\text{gap}} \cdot L_{\text{axis}}$ (default $\tau_{\text{gap}} = 0.10$, i.e., $>10\%$ of the projection range along that axis), a split line perpendicular to the axis is placed at the midpoint of $V_{\max}$, partitioning $W$ into two disjoint sub-clusters $W_{\text{left}}$ and $W_{\text{right}}$.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center"><img src="assets/figures/rotating_calipers.png" width="400" alt="Rotating Calipers MRR" /><br /><sub>Minimum-area oriented bounding box via Rotating Calipers</sub></td>
+      <td align="center"><img src="assets/figures/dominant_void_split.png" width="400" alt="Dominant Void Bipartition" /><br /><sub>1D centroid projection and bipartition at the largest contiguous void</sub></td>
+    </tr>
+  </table>
+</div>
 
 ### 2. Formal Algorithm & Pseudocode
 
-The method ensures convergence since each split strictly reduces the bounding area, and recursion is bounded both by a minimum area requirement and a maximum depth.
+Recursion terminates when the fill ratio satisfies $\rho \ge \rho_{\min}$, the rectangle area drops below $A_{\min}$, the maximum tree depth $d_{\max}$ is reached, or no void exceeds $\tau_{\text{gap}}$. Afterwards, a negative setback (`negative_buffer_m`, default $0.5\,\text{m}$) removes overlaps and polygons exceeding `max_polygon_sides` are simplified.
 
 ```text
 Algorithm: Recursive MRR Decomposition
-Input: 
-  W (Weed cluster), ρ_min (Min Fill Ratio), d_max (Max Depth), 
-  A_min (Min Area), τ_gap (Min void ratio, e.g., 0.1)
-Output: Set of Spraying Rectangles
+Implementation: src/algorithms/coverage/mrr.py -> MrrCoverageStrategy._split_recursive
+                src/algorithms/decomposition.py -> find_dominant_void_split
 
-// Main implementation: src/algorithms/coverage/mrr.py -> MrrCoverageStrategy._split_recursive
-Function Decompose(W, current_depth):
-    // 1. Compute optimal bounding box
-    H_W = ConvexHull(W)
-    R_current = RotatingCalipers(H_W)
-    
-    // 2. Base Cases (Depth, Size, or Fill Ratio satisfied)
-    if current_depth >= d_max or Area(R_current) < A_min:
+Input:
+  W       : Weed cluster (set of polygons)
+  ρ_min   : Minimum fill ratio threshold (default 0.45)
+  d_max   : Maximum recursion depth (default 6)
+  A_min   : Minimum viable polygon area (default 1000.0 m²)
+  τ_gap   : Minimum relative void ratio (0.10)
+Output:
+  Set of spraying rectangles
+
+Function Decompose(W, depth):
+    H_W       ← ConvexHull(W)
+    R_current ← RotatingCalipers(H_W)
+
+    if depth >= d_max or Area(R_current) < A_min:
         return { R_current }
-        
-    if (TotalArea(W) / Area(R_current)) >= ρ_min:
+
+    if (Area(H_W) / Area(R_current)) >= ρ_min:
         return { R_current }
-        
-    // 3. Void Identification (Ref: src/algorithms/decomposition.py)
-    Let A1, A2 be the orthogonal axes of R_current
-    For each axis A in {A1, A2}:
-        P_A = ProjectCentroids(W, A)
-        Voids_A = ComputeGaps(Sort(P_A))
-        
-    // 4. Split Execution
-    Let V_max be the largest gap found across Voids_A1 and Voids_A2
-    Let projection_range = Length(R_current on Axis(V_max))
-    
-    if V_max < (τ_gap * projection_range):
-        return { R_current } // No dominant void to justify a split
-        
-    SplitLine = OrthogonalLine(Midpoint(V_max), Axis(V_max))
-    W_left, W_right = SplitCluster(W, SplitLine)
-    
-    // 5. Recursive decomposition
-    return Decompose(W_left, current_depth + 1) ∪ Decompose(W_right, current_depth + 1)
+
+    Let A_1, A_2 be the orthogonal edge axes of R_current
+    V_max ← null
+    for A in {A_1, A_2}:
+        P_A    ← Sort(ProjectCentroids(W, A))
+        gaps_A ← ConsecutiveDifferences(P_A)
+        if Max(gaps_A) > V_max:
+            V_max ← Max(gaps_A)
+            axis_best ← A
+
+    range_len ← ProjectionSpan(R_current, axis_best)
+    if V_max < (τ_gap * range_len):
+        return { R_current }
+
+    split_line ← OrthogonalLine(Midpoint(V_max), axis_best)
+    W_left, W_right ← SplitCluster(W, split_line)
+
+    return Decompose(W_left, depth + 1) ∪ Decompose(W_right, depth + 1)
 ```
 
 ### 3. Computational Complexity (Big-O Analysis)
 
-The asymptotic behavior of the algorithm is dictated by the geometric operations at each recursive step:
-- **Spatial Indexing & Base Clustering:** Grouping the initial $n$ detection points using an STRtree spatial index takes $\mathcal{O}(n \log n)$.
-- **Convex Hull & MRR:** Computing the convex hull and applying rotating calipers takes $\mathcal{O}(n \log n)$ per cluster.
-- **Void Identification:** Projecting points onto the axes takes $\mathcal{O}(n)$, but sorting these projections to find the maximum gap takes $\mathcal{O}(n \log n)$.
-- **Recursion Depth:** Since the area $A$ is effectively divided at each step until it reaches $A_{\min}$, the tree depth is at most $\mathcal{O}(\log(A/A_{\min}))$. However, the algorithm enforces a hard upper bound $d_{\max}$.
+For a cluster of $n$ input detection polygons with total bounding area $A$:
 
-Therefore, the worst-case time complexity for a cluster of $n$ points is bounded by:
-> **$\mathcal{O}(n \log n \cdot \min(d_{\max},\, \log(A/A_{\min})))$**
+- **Spatial Indexing & Clustering:** Building and querying the `STRtree` index to group adjacent detections within `merge_distance_m` takes $\mathcal{O}(n \log n)$.
+- **Convex Hull & Rotating Calipers:** Computing $H_W$ and finding the minimum rotated rectangle takes $\mathcal{O}(n \log n)$ per recursive node.
+- **1D Projection & Void Search:** Projecting $n$ centroids onto two axes takes $\mathcal{O}(n)$, and sorting the projections to find the largest contiguous gap takes $\mathcal{O}(n \log n)$.
+- **Recursion Depth:** Each split strictly partitions the cluster and reduces the bounding area toward $A_{\min}$, bounding the tree depth by $\mathcal{O}(\log(A / A_{\min}))$ and enforced by the hard cap $d_{\max}$.
 
-This guarantees that the decomposition remains computationally tractable even for dense agricultural fields. By limiting the recursion depth and parameterizing the fill ratio, the algorithm provides a bounded, efficient, and mathematically sound bridge between raw visual detections and executable UAV trajectories, shifting the focus from ad-hoc systems post-processing to rigorous computational geometry.
+Assuming balanced geometric splits, the worst-case time complexity is bounded by:
+
+$$\mathcal{O}\!\left(n \log n \cdot \min\!\left(d_{\max},\, \log\frac{A}{A_{\min}}\right)\right)$$
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
+
+## Coverage Algorithms
+
+Nine coverage strategies are implemented under `src/algorithms/coverage/`:
+
+| Key | Name | Mechanism |
+| :--- | :--- | :--- |
+| `mrr` | **Minimum Rotated Rectangle** | Fits oriented rectangles via Rotating Calipers and recursively splits at the dominant void when $\rho < \rho_{\min}$. |
+| `bcd` | **Boustrophedon Cellular Decomp.** | Slices patches into axis-aligned cells for back-and-forth sweeps. |
+| `fixed-grid` | **Fixed Grid** | Overlays a uniform grid and retains cells exceeding `grid_fill_threshold`. |
+| `quadtree` | **Quadtree** | Recursively subdivides bounding boxes down to `quadtree_min_cell_size_m`. |
+| `strip-based` | **Strip-Based** | Aligns parallel spraying bands along the main patch axis. |
+| `convex-hull` | **Convex Hull** | Single convex polygon enclosing each cluster. |
+| `concave-hull` | **Concave Hull (Alpha Shape)** | Concave boundary controlled by `alpha_shape_radius_m`. |
+| `aabb` | **Axis-Aligned Bounding Box** | Axis-aligned rectangular bound per cluster. |
+| `morph-closing` | **Morphological Closing** | Dilation followed by erosion to smooth boundaries and bridge small gaps. |
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
+
+## Experimental Results
+
+In the evaluated weed-infestation scenario against eight computational baselines and manual GIS delineations from four experts:
+
+- **Inter-Expert Variability:** Manual tracings diverged substantially across operators (pairwise IoU between **41.58%** and **73.63%**, areas from **12.93 ha** to **29.79 ha**), confirming that prescription generation is a parametric trade-off between chemical economy and flight continuity rather than a single static ground truth.
+- **Kinematic Efficiency:** `MRR Exp. 1` produced **60.06 m** mean straight passes with **34.92 turns/ha** across **17.29 ha**, reducing return maneuver density by ~**50%** compared to `Fixed-grid` (**65.62 turns/ha**, **37.28 m** mean straight path) and over **60%** compared to `BCD` (**91.94 turns/ha**) and `Concave-hull` (**90.54 turns/ha**).
+- **Exploratory Blind Evaluation:** Across Likert-scale (1–5) blind ratings with 10,000-sample bootstrap CIs, parameterized `MRR` variants achieved Operability $\ge 4.00$ and occupied the top ranks alongside manual tracings (`MRR Exp. 2` tied `Manual Exp. 4` at Mean Rank **2.33**), whereas computational baselines scored $\le 2.50$ in Operability.
+
+### Spatial Comparison Mosaic (Experts & Baselines)
+
+Top row overlays manual expert tracings (purple), parameterized `MRR` outputs (orange), and weed foci (green). Bottom rows show the eight computational baselines on the same field.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center"><img src="assets/figures/qgis_1_and_mrr.png" width="260" alt="Expert 1 Manual and MRR" /><br /><sub>Exp. 1 (Manual / MRR)</sub></td>
+      <td align="center"><img src="assets/figures/qgis_2_and_mrr.png" width="260" alt="Expert 2 Manual and MRR" /><br /><sub>Exp. 2 (Manual / MRR)</sub></td>
+      <td align="center"><img src="assets/figures/qgis_3_and_mrr.png" width="260" alt="Expert 3 Manual and MRR" /><br /><sub>Exp. 3 (Manual / MRR)</sub></td>
+      <td align="center"><img src="assets/figures/qgis_4_and_mrr.png" width="260" alt="Expert 4 Manual and MRR" /><br /><sub>Exp. 4 (Manual / MRR)</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="assets/figures/qgis_AABB.png" width="260" alt="AABB" /><br /><sub>AABB</sub></td>
+      <td align="center"><img src="assets/figures/qgis_morph_closing.png" width="260" alt="Morphological Closing" /><br /><sub>Morph-Closing</sub></td>
+      <td align="center"><img src="assets/figures/qgis_convex_hull.png" width="260" alt="Convex Hull" /><br /><sub>Convex-Hull</sub></td>
+      <td align="center"><img src="assets/figures/qgis_concave_hull.png" width="260" alt="Concave Hull" /><br /><sub>Concave-Hull</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="assets/figures/qgis_fixed_grid.png" width="260" alt="Fixed Grid" /><br /><sub>Fixed-Grid</sub></td>
+      <td align="center"><img src="assets/figures/qgis_quadtree.png" width="260" alt="Quadtree" /><br /><sub>Quadtree</sub></td>
+      <td align="center"><img src="assets/figures/qgis_strip_based.png" width="260" alt="Strip Based" /><br /><sub>Strip-Based</sub></td>
+      <td align="center"><img src="assets/figures/qgis_BCD.png" width="260" alt="BCD" /><br /><sub>BCD</sub></td>
+    </tr>
+  </table>
+</div>
+
+### Paired Blind-Test Matchups (Likert 1–5)
+
+<div align="center">
+  <img src="assets/figures/heatmap.png" width="100%" alt="Paired Matchups Heatmap" />
+  <br /><sub>Paired Likert score differences (Mean Difference and Wins / Draws / Losses) across evaluated methods</sub>
+</div>
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
 
 ## Metric Suite
 
-Four independent analysis modules are provided. Note that geometric metrics such as *turns per hectare* and *straight-line length* act as direct **kinematic proxies** for UAV performance, strongly correlating with battery consumption, flight time, and inertial stress.
+Four analysis modules under `src/utils/metrics/` and `src/cli/tasks.py` reproduce all benchmark tables and plots:
 
-### Geometric Metrics (`geometric-metrics`)
-Compares all generated methods side-by-side using spray-line data:
-- Total spray area (ha) and area/perimeter ratio
-- **Mean and standard deviation of straight-line segment lengths** (proxy for continuous flight speed)
-- **Total number of heading changes (turns) and turns per hectare** (proxies for battery drain and maneuvers)
-- Target coverage percentage and clean area waste percentage
-
-### IoU Analysis (`iou-analysis`)
-- Computes **Intersection over Union** between every pair of methods
-- Reports pairwise agreement percentages and absolute areas
-- Outputs CSV and Markdown tables
-
-### MRR Sensitivity Analysis (`sensitivity-analysis`)
-- Sweeps the `rectangle_min_fill_ratio` parameter from 0.00 to 0.50 (step 0.01) for three recursion depths (2, 4, 8)
-- Tracks total spraying area, polygon count, IoU vs. ground truth, number of turns, mean straight-line length, and total estimated flight length
-- Exports a multi-panel plot and a CSV/Markdown summary
-
-### Likert Statistical Analysis (`likert-stats`)
-- Processes qualitative evaluation data (Agronomist, Agronomic Coverage, Spraying Excess, Drone Operability, General Acceptability)
-- Runs non-parametric statistical tests and exports formatted tables
+- `geometric-metrics`: Area (ha), A/P compactness ratio, mean/std straight-line segment length, total turns, turns/ha, and overspray waste (%).
+- `iou-analysis`: Pairwise IoU, target capture (%), and overlap matrix exported as CSV and Markdown.
+- `sensitivity-analysis`: Sweeps `rectangle_min_fill_ratio` from `0.00` to `0.50` (step `0.01`) across recursion depths `2`, `4`, and `8`.
+- `likert-stats`: Non-parametric bootstrap CIs, mean rankings, and paired matchup summaries.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-## Technologies
-
-[![Python](https://img.shields.io/badge/Python_3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Shapely](https://img.shields.io/badge/Shapely-2E8B57?style=for-the-badge)](https://shapely.readthedocs.io/)
-[![PyProj](https://img.shields.io/badge/PyProj-1F6FEB?style=for-the-badge)](https://pyproj4.github.io/pyproj/stable/)
-[![GeoPandas](https://img.shields.io/badge/GeoPandas-139C5A?style=for-the-badge)](https://geopandas.org/)
-[![SciPy](https://img.shields.io/badge/SciPy-8CAAE6?style=for-the-badge&logo=scipy&logoColor=white)](https://scipy.org/)
-[![NumPy](https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white)](https://numpy.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Folium](https://img.shields.io/badge/Folium-77B829?style=for-the-badge)](https://python-visualization.github.io/folium/)
-
-Core dependencies are declared in [`pyproject.toml`](pyproject.toml). The package is built with [Hatchling](https://hatch.pypa.io/latest/) and managed with [uv](https://docs.astral.sh/uv/).
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+---
 
 ## Getting Started
 
-To get a local copy up and running, follow these simple steps.
-
 ### Prerequisites
 
-This project requires Python 3.11 or later. We highly recommend using the **uv** package manager for an extremely fast and isolated installation.
-
-- Install **uv** (if you don't have it yet):
-  ```sh
-  pip install uv
-  ```
+- Python 3.11+ and `uv`
 
 ### Installation
 
-1. Clone the repository:
-   ```sh
-   git clone https://github.com/alissonpef/spot_spraying_polygons.git
-   cd spot_spraying_polygons
-   ```
-2. Install dependencies and create a virtual environment with **uv**:
-   ```sh
-   uv sync
-   ```
-3. Activate the virtual environment:
-   - **Linux/macOS**:
-     ```sh
-     source .venv/bin/activate
-     ```
-   - **Windows**:
-     ```sh
-     .venv\Scripts\activate
-     ```
+```bash
+git clone https://github.com/alissonpef/spot_spraying_polygons.git
+cd spot_spraying_polygons
+
+# Install dependencies
+uv sync
+```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-## Usage
+---
 
-The project supports both visual execution and terminal execution.
+## Usage
 
 ### Interactive Dashboard (Streamlit)
 
-To launch the web visualization interface in your browser:
-```sh
+```bash
 uv run ui
 # or directly:
 uv run streamlit run src/ui/app.py
 ```
 
-The Streamlit interface provides:
-- **File inputs** — upload or use sample weed, field, and obstacle GeoJSON files.
-- **Algorithm selector** — dropdown with all nine methods and per-method descriptions.
-- **Parameter panel** — sliders and number inputs for all algorithmic variables.
-- **Interactive map** — Folium map with colour-coded geometries and generated spraying polygons.
-- **Edit panel** — individual spraying polygons or weed detections can be removed interactively before download.
-- **GeoJSON export** — one-click download of the filtered result.
+The Streamlit UI supports uploading weed/field/obstacle GeoJSON files, switching between all nine coverage algorithms, tuning parameters interactively, inspecting Folium maps, deleting individual polygons, and downloading the exported GeoJSON.
 
 ### Command-Line Interface (CLI)
 
-After installation, the CLI commands are available. You can prefix them with `uv run` if the virtual environment is not activated.
+```bash
+# Generate spraying polygons
+uv run spot-spray \
+  --weeds data/input/weed1.geojson data/input/weed2.geojson \
+  --fields data/input/fields.geojson \
+  --output data/output/spraying-mrr.geojson \
+  --coverage_method mrr \
+  --weed_buffer_m 1.5 \
+  --merge_distance_m 8.0 \
+  --obstacle_safety_buffer_m 3.0 \
+  --min_polygon_area_m2 500
 
-1. **Polygon Generation (`spot-spray`)**:
-   ```sh
-   spot-spray \
-     --weeds data/input/weed1.geojson data/input/weed2.geojson \
-     --fields data/input/fields.geojson \
-     --obstacles data/input/obstacles.geojson \
-     --output data/output/spraying-mrr.geojson \
-     --coverage_method mrr \
-     --weed_buffer_m 1.5 \
-     --merge_distance_m 8.0 \
-     --obstacle_safety_buffer_m 3.0 \
-     --min_polygon_area_m2 500
-   ```
+# Generate zigzag spraying lines from polygons
+uv run spraying-lines data/output/spraying-mrr.geojson 2.0 0.0 --output-dir data/output/lines
+uv run spraying-lines-batch data/output/polygons 2.0 0.0 --output-dir data/output/lines --recursive
 
-2. **Spraying Line Generation (`spraying-lines`)**:
-   Generates boustrophedon (zigzag) flight lines from a polygon GeoJSON.
-   ```sh
-   # Single file
-   spraying-lines <polygon.geojson> <distance_m> <angle_deg> --output-dir data/output/lines
-   
-   # Batch — processes every .geojson in a directory
-   spraying-lines-batch data/output/polygons 2.0 0.0 --output-dir data/output/lines --recursive
-   ```
+# Run all 9 methods and compute benchmark metrics
+uv run dev
+uv run process-method mrr 1.0 5.0 3.0 --negative-buffer-m 0.3
+uv run metrics
 
-3. **Batch Pipeline (`dev` / `process-method`)**:
-   ```sh
-   # Regenerates all nine methods with default parameters
-   dev
-
-   # Runs a single method with explicit parameters
-   process-method mrr 1.0 5.0 3.0 --negative-buffer-m 0.3
-   ```
-
-4. **Metrics (`metrics`)**:
-   ```sh
-   # Run all metric modules in sequence
-   metrics
-   ```
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## Configuration
-
-All algorithm parameters are validated at construction time. Default values:
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `weed_buffer_m` | `1.0` | Expansion radius applied to each weed detection (m) |
-| `merge_distance_m` | `5.0` | Maximum gap for grouping buffered patches (m) |
-| `obstacle_safety_buffer_m` | `3.0` | Dilation applied to obstacles before subtraction (m) |
-| `negative_buffer_m` | `0.5` | Inward shrink applied to the final polygon (m) |
-| `min_polygon_area_m2` | `1000.0` | Polygons below this area are discarded (m²) |
-| `rectangle_min_fill_ratio` | `0.45` | Minimum weed fill ratio before an MRR is split |
-| `rectangle_max_depth` | `6` | Maximum recursion depth for MRR splitting |
-| `max_polygon_sides` | `16` | Arc resolution for buffer approximation |
-| `coverage_method` | `mrr` | Active coverage strategy |
-| `grid_cell_size_m` | `2.0` | Fixed-grid and quadtree base cell size (m) |
-| `grid_fill_threshold` | `0.35` | Minimum weed fill ratio to retain a grid cell |
-| `quadtree_min_cell_size_m` | `1.0` | Minimum quadtree cell size (m) |
-| `quadtree_fill_threshold` | `0.35` | Minimum fill ratio to retain a quadtree cell |
-| `alpha_shape_radius_m` | `20.0` | Alpha radius for the concave hull (m) |
-| `strip_width_m` | `3.0` | Width of each spraying strip (m) |
-| `strip_fill_threshold` | `0.30` | Minimum fill ratio to retain a strip |
-| `working_crs` | `None` | Override for the projected CRS (auto-selected from UTM otherwise) |
-| `fix_invalid_geometries` | `True` | Apply `make_valid` whenever an invalid geometry is detected |
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## Limitations and Future Work
-
-While the geometric and kinematic proxies used in our evaluation (e.g., turns per hectare, straight-line flight length) provide strong indicators of operational efficiency, they remain approximations. Future work will focus on:
-- **Real-world UAV Flight Experiments:** Validating the generated polygons through physical drone flights to measure exact battery consumption, actual flight time, and control smoothness.
-- **Advanced Trajectory Optimization:** Integrating physical drone dynamics directly into the polygon generation constraints.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## Project Structure
-
-```text
-Spot-Spraying-Polygons/
-├── data/
-│   ├── input/          ← Sample weed, field, and obstacle GeoJSON files
-│   └── output/
-│       ├── polygons/   ← Generated spraying polygons (one file per method)
-│       ├── lines/      ← Generated spraying-line GeoJSON files
-│       ├── metrics/    ← CSV and Markdown metric reports
-│       └── plots/      ← Sensitivity analysis plots
-├── src/
-│   ├── algorithms/     ← Clustering, factory, engine, and nine coverage strategies
-│   ├── cli/            ← CLI entry points and composite task shortcuts
-│   ├── core/           ← Configuration dataclass and constants
-│   ├── geo/            ← Projection, geometry, spatial indexing, extraction
-│   ├── io/             ← GeoJSON I/O
-│   ├── pipeline/       ← Field-by-field pipeline orchestration
-│   ├── ui/             ← Streamlit application and map renderer
-│   └── utils/
-│       ├── pulverization_lines.py   ← Spraying-line generator
-│       └── metrics/                 ← Geometric, IoU, sensitivity, statistical modules
-└── pyproject.toml
+# Lint and format check
+uv run ruff check .
+uv run ruff format . --check
 ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
+---
+
+## Configuration
+
+| Parameter | Default | Description |
+| :--- | :--- | :--- |
+| `weed_buffer_m` | `1.0` | Dilation radius applied to each weed detection (m) |
+| `merge_distance_m` | `5.0` | Maximum gap for clustering nearby patches (m) |
+| `obstacle_safety_buffer_m` | `3.0` | Safety buffer around obstacles before subtraction (m) |
+| `negative_buffer_m` | `0.5` | Inward setback applied to final polygons (m) |
+| `min_polygon_area_m2` | `1000.0` | Minimum polygon area threshold (m²) |
+| `rectangle_min_fill_ratio` | `0.45` | Minimum fill ratio ($\rho_{\min}$) before MRR bipartition |
+| `rectangle_max_depth` | `6` | Maximum MRR recursion depth ($d_{\max}$) |
+| `max_polygon_sides` | `16` | Buffer arc resolution / vertex simplification limit |
+| `coverage_method` | `mrr` | Active coverage strategy |
+| `grid_cell_size_m` / `grid_fill_threshold` | `2.0` / `0.35` | Fixed-grid cell size (m) and fill threshold |
+| `quadtree_min_cell_size_m` / `quadtree_fill_threshold` | `1.0` / `0.35` | Quadtree minimum cell size (m) and fill threshold |
+| `alpha_shape_radius_m` | `20.0` | Alpha radius for concave hull (m) |
+| `strip_width_m` / `strip_fill_threshold` | `3.0` / `0.30` | Strip width (m) and fill threshold |
+| `working_crs` | `None` | Projected CRS override (auto-selected UTM if `None`) |
+| `fix_invalid_geometries` | `True` | Repair invalid geometries using Shapely `make_valid` |
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
+
+## Project Structure
+
+```text
+├── assets/
+│   ├── figures/            # Paper & TCC algorithm, mosaic, routing, and heatmap figures
+│   └── logo.png            # Project logo
+├── data/
+│   └── input/              # Sample fields and weed detection GeoJSONs (weed1–weed3)
+├── src/
+│   ├── algorithms/
+│   │   ├── coverage/       # Nine coverage strategy implementations (mrr, bcd, quadtree, etc.)
+│   │   ├── clustering.py   # STRtree proximity-based patch grouping
+│   │   ├── decomposition.py# Dominant void 1D projection and bipartition
+│   │   ├── engine.py       # Main geometry processing engine
+│   │   └── factory.py      # Coverage context builder
+│   ├── cli/                # spot-spray, spraying-lines, dev, and metrics entrypoints
+│   ├── core/               # AlgorithmConfig dataclass and parameter validation
+│   ├── geo/                # UTM projection, spatial indexing, and geometry repair
+│   ├── io/                 # GeoJSON reader/writer
+│   ├── pipeline/           # Field-by-field orchestration
+│   ├── ui/                 # Streamlit dashboard and Folium map renderer
+│   └── utils/
+│       ├── metrics/        # Geometric, IoU, sensitivity, and Likert statistical modules
+│       └── pulverization_lines.py # Zigzag flight-line generator with Dijkstra routing
+├── architecture.png        # Pipeline architecture diagram
+├── LICENSE                 # MIT License
+├── pyproject.toml          # Dependencies, CLI scripts, and Ruff configuration
+└── README.md               # Project documentation
+```
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
+
 ## Contributing
 
-Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
+Contributions are welcome. Follow the workflow below:
 
-If you have a suggestion that would make this better, please fork the repository and create a pull request. You can also simply open an issue with the tag "enhancement".
+1. Fork the project
+2. Create your feature branch (`git checkout -b feature/your-feature`)
+3. Run tests and linter checks to ensure everything passes
+4. Commit your changes (`git commit -m 'feat: add xyz support'`)
+5. Push to the branch (`git push origin feature/your-feature`)
+6. Open a **Pull Request**
 
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-### Top Contributors:
+### Contributors
 
 <a href="https://github.com/alissonpef/spot_spraying_polygons/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=alissonpef/spot_spraying_polygons" alt="contrib.rocks image" />
+  <img src="https://contrib.rocks/image?repo=alissonpef/spot_spraying_polygons" alt="Project Contributors" />
 </a>
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
+---
+
 ## License
 
-Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
+Distributed under the **MIT** License. See [`LICENSE`](LICENSE) for more information.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
+---
+
 ## Contact
 
-Alisson Pereira Ferreira - alissonpef@gmail.com - [LinkedIn](https://www.linkedin.com/in/alisson-pereira-ferreira/)
+**Álisson Pereira Ferreira**
 
-Project Link: [https://github.com/alissonpef/spot_spraying_polygons](https://github.com/alissonpef/spot_spraying_polygons)
+- Email: [alissonpef@gmail.com](mailto:alissonpef@gmail.com)
+- LinkedIn: [linkedin.com/in/alisson-pereira-ferreira](https://www.linkedin.com/in/alisson-pereira-ferreira/)
+- GitHub: [@alissonpef](https://github.com/alissonpef)
+
+Repository: [https://github.com/alissonpef/spot_spraying_polygons](https://github.com/alissonpef/spot_spraying_polygons)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -469,7 +451,8 @@ Project Link: [https://github.com/alissonpef/spot_spraying_polygons](https://git
 
 Made with ❤️ by **Alisson Pereira**.
 
-<!-- MARKDOWN LINKS & IMAGES -->
+<!-- MARKDOWN SHIELDS & URL REFERENCES -->
+
 [contributors-shield]: https://img.shields.io/github/contributors/alissonpef/spot_spraying_polygons.svg?style=for-the-badge
 [contributors-url]: https://github.com/alissonpef/spot_spraying_polygons/graphs/contributors
 [forks-shield]: https://img.shields.io/github/forks/alissonpef/spot_spraying_polygons.svg?style=for-the-badge
@@ -478,7 +461,19 @@ Made with ❤️ by **Alisson Pereira**.
 [stars-url]: https://github.com/alissonpef/spot_spraying_polygons/stargazers
 [issues-shield]: https://img.shields.io/github/issues/alissonpef/spot_spraying_polygons.svg?style=for-the-badge
 [issues-url]: https://github.com/alissonpef/spot_spraying_polygons/issues
-[license-shield]: https://img.shields.io/github/license/alissonpef/spot_spraying_polygons.svg?style=for-the-badge
-[license-url]: https://github.com/alissonpef/spot_spraying_polygons/blob/main/LICENSE
+[license-shield]: https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge
+[license-url]: LICENSE
 [linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=for-the-badge&logo=linkedin&colorB=555
 [linkedin-url]: https://www.linkedin.com/in/alisson-pereira-ferreira/
+[python-shield]: https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white
+[python-url]: https://www.python.org/
+[shapely-shield]: https://img.shields.io/badge/Shapely-2.0+-2E8B57?style=for-the-badge
+[shapely-url]: https://shapely.readthedocs.io/
+[geopandas-shield]: https://img.shields.io/badge/GeoPandas-1.0+-139C5A?style=for-the-badge
+[geopandas-url]: https://geopandas.org/
+[pyproj-shield]: https://img.shields.io/badge/PyProj-3.7+-1F6FEB?style=for-the-badge
+[pyproj-url]: https://pyproj4.github.io/pyproj/stable/
+[streamlit-shield]: https://img.shields.io/badge/Streamlit-1.30+-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white
+[streamlit-url]: https://streamlit.io/
+[ruff-shield]: https://img.shields.io/badge/Linter-Ruff-D7FF64?style=for-the-badge&logo=ruff&logoColor=black
+[ruff-url]: https://docs.astral.sh/ruff/
