@@ -22,7 +22,7 @@
   </p>
 
   <p>
-    <a href="http://sibgrapi.sid.inpe.br/col/sid.inpe.br/sibgrapi/2026/08.31.19.25/doc/thisInformationItemHomePage.html">Paper (SIBGRAPI 2026)</a>
+    <a href="https://doi.org/10.1109/sibgrapi72550.2026.11799183">Paper (IEEE &middot; SIBGRAPI 2026)</a>
     &middot;
     <a href="#about-the-project">About</a>
     &middot;
@@ -77,6 +77,7 @@
     </li>
     <li><a href="#configuration">Configuration</a></li>
     <li><a href="#project-structure">Project Structure</a></li>
+    <li><a href="#citation">Citation</a></li>
     <li><a href="#contributing">Contributing</a></li>
     <li><a href="#license">License</a></li>
     <li><a href="#contact">Contact</a></li>
@@ -108,7 +109,7 @@ The geospatial pipeline reprojects WGS84 inputs into an auto-selected metric UTM
 
 ## Algorithmic Foundations (MRR)
 
-This section documents the formal specification, geometric split criterion, and asymptotic complexity of the recursive **Minimum Rotated Rectangle (MRR)** decomposition referenced in the [SIBGRAPI 2026 paper](http://sibgrapi.sid.inpe.br/col/sid.inpe.br/sibgrapi/2026/08.31.19.25/doc/thisInformationItemHomePage.html).
+This section documents the formal specification, geometric split criterion, and asymptotic complexity of the recursive **Minimum Rotated Rectangle (MRR)** decomposition referenced in the [SIBGRAPI 2026 paper](https://doi.org/10.1109/sibgrapi72550.2026.11799183).
 
 <div align="center">
   <table>
@@ -406,6 +407,30 @@ uv run ruff format . --check
 
 ---
 
+## Citation
+
+This repository is the official implementation of the paper published at **SIBGRAPI 2026** (IEEE). If you use this code, please cite:
+
+> A. P. Ferreira, A. L. Daleffe, R. F. Souza, S. Mirachi, J. L. Bordignon and A. C. Sobieranski, "Optimizing UAV Spot Spraying via Adaptive Rectangular Decomposition," *2026 39th SIBGRAPI Conference on Graphics, Patterns and Images (SIBGRAPI)*, IEEE, 2026, pp. 1–6. DOI: [10.1109/SIBGRAPI72550.2026.11799183](https://doi.org/10.1109/sibgrapi72550.2026.11799183)
+
+```bibtex
+@inproceedings{Ferreira_2026,
+  title     = {Optimizing UAV Spot Spraying via Adaptive Rectangular Decomposition},
+  author    = {Ferreira, Alisson Pereira and Daleffe, Augusto Liska and Souza, Rodrigo Ferraz and Mirachi, Samoel and Bordignon, Jos{\'e} Luiz and Sobieranski, Antonio Carlos},
+  booktitle = {2026 39th SIBGRAPI Conference on Graphics, Patterns and Images (SIBGRAPI)},
+  publisher = {IEEE},
+  year      = {2026},
+  month     = sep,
+  pages     = {1--6},
+  doi       = {10.1109/SIBGRAPI72550.2026.11799183},
+  url       = {https://doi.org/10.1109/sibgrapi72550.2026.11799183}
+}
+```
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
+
 ## Contributing
 
 Contributions are welcome. Follow the workflow below:
@@ -437,7 +462,7 @@ Distributed under the **MIT** License. See [`LICENSE`](LICENSE) for more informa
 
 ## Contact
 
-**Álisson Pereira Ferreira**
+**Alisson Pereira Ferreira**
 
 - Email: [alissonpef@gmail.com](mailto:alissonpef@gmail.com)
 - LinkedIn: [linkedin.com/in/alisson-pereira-ferreira](https://www.linkedin.com/in/alisson-pereira-ferreira/)
