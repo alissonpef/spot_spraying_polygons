@@ -115,6 +115,8 @@ def _parse_arguments() -> argparse.Namespace:
 
     parser.add_argument("--rectangle_max_depth", type=_min_depth)
 
+    parser.add_argument("--overlap_resolution", choices=("merge", "trim"))
+
     parser.add_argument("--max_polygon_sides", type=_min_sides)
 
     parser.add_argument("--coverage_method", type=str)
@@ -172,6 +174,7 @@ def _apply_cli_overrides(config: dict, args: argparse.Namespace) -> dict:
         "fix_invalid_geometries",
         "rectangle_min_fill_ratio",
         "rectangle_max_depth",
+        "overlap_resolution",
         "max_polygon_sides",
         "coverage_method",
         "grid_cell_size_m",
