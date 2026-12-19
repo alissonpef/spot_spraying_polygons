@@ -144,7 +144,7 @@ If the fill ratio $\rho = A(H_W) / A(R_{\text{current}})$ falls below $\rho_{\mi
 
 ### 2. Formal Algorithm & Pseudocode
 
-Recursion terminates when the fill ratio satisfies $\rho \ge \rho_{\min}$, the rectangle area drops below $A_{\min}$, the maximum tree depth $d_{\max}$ is reached, or no void exceeds $\tau_{\text{gap}}$. Afterwards, a negative setback (`negative_buffer_m`, default $0.5\,\text{m}$) removes overlaps and polygons exceeding `max_polygon_sides` are simplified.
+Recursion terminates when the fill ratio satisfies $\rho \ge \rho_{\min}$, the rectangle area drops below $A_{\min}$, the maximum tree depth $d_{\max}$ is reached, or no void exceeds $\tau_{\text{gap}}$. Afterwards, a negative setback (`negative_buffer_m`, default $0.5\,\text{m}$) is applied, rectangles that still overlap are merged into a single one (or into their union, when the joint rectangle would be more than 10% empty), and polygons exceeding `max_polygon_sides` are simplified.
 
 ```text
 Algorithm: Recursive MRR Decomposition
@@ -360,6 +360,7 @@ uv run ruff format . --check
 | `min_polygon_area_m2` | `1000.0` | Minimum polygon area threshold (m²) |
 | `rectangle_min_fill_ratio` | `0.45` | Minimum fill ratio ($\rho_{\min}$) before MRR bipartition |
 | `rectangle_max_depth` | `6` | Maximum MRR recursion depth ($d_{\max}$) |
+| `overlap_resolution` | `merge` | What to do when MRR rectangles overlap: `merge` them into one polygon, or `trim` the smaller one (behavior of the SIBGRAPI 2026 paper) |
 | `max_polygon_sides` | `16` | Buffer arc resolution / vertex simplification limit |
 | `coverage_method` | `mrr` | Active coverage strategy |
 | `grid_cell_size_m` / `grid_fill_threshold` | `2.0` / `0.35` | Fixed-grid cell size (m) and fill threshold |

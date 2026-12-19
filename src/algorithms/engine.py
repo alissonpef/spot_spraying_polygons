@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from shapely import BufferJoinStyle
 from shapely.geometry import MultiPolygon, Polygon
@@ -27,6 +27,10 @@ logger = logging.getLogger(__name__)
 TRIM_SLIVER_MAX_AREA_M2 = 5.0
 
 TRIM_SLIVER_MIN_ANGLE_DEG = 30.0
+
+MIN_OVERLAP_AREA_M2 = 0.01
+
+MERGED_RECTANGLE_MIN_FILL = 0.90
 
 SMALL_PRIMITIVE_METHODS = {
     "bcd",
@@ -150,11 +154,7 @@ def _build_safe_geometry(
         buffer_quad_segs=buffer_quad_segs,
     )
 
-    raw_geometries: list[Polygon] = []
-
-    primitive_min_area_m2 = (
-        0.0 if coverage_method in SMALL_PRIMITIVE_METHODS else config.min_polygon_area_m2
-    )
+    candidates: list[PolygonalGeometry] = []
 
     for weed_group in grouped_weeds:
         primitives = split_into_optimized_rectangles(
@@ -168,10 +168,7 @@ def _build_safe_geometry(
                 make_valid_if_needed(primitive, fix_invalid=config.fix_invalid_geometries)
             )
 
-            if candidate.is_empty:
-                continue
-
-            if config.negative_buffer_m > 0:
+            if config.negative_buffer_m > 0 and not candidate.is_empty:
                 candidate = ensure_polygonal(
                     make_valid_if_needed(
                         candidate.buffer(-config.negative_buffer_m, quad_segs=buffer_quad_segs),
@@ -179,34 +176,47 @@ def _build_safe_geometry(
                     )
                 )
 
-                if candidate.is_empty:
-                    continue
+            if not candidate.is_empty:
+                candidates.append(candidate)
 
-            if obstacle_union is not None:
-                candidate = _subtract_obstacle_union(
-                    candidate,
-                    obstacle_union,
-                    fix_invalid=config.fix_invalid_geometries,
-                )
+    def restrict_to_field(geometry: PolygonalGeometry) -> PolygonalGeometry:
 
-                if candidate.is_empty:
-                    continue
-
-            clipped = ensure_polygonal(
-                make_valid_if_needed(
-                    candidate.intersection(field_poly),
-                    fix_invalid=config.fix_invalid_geometries,
-                )
+        if obstacle_union is not None:
+            geometry = _subtract_obstacle_union(
+                geometry,
+                obstacle_union,
+                fix_invalid=config.fix_invalid_geometries,
             )
 
-            for polygon in to_polygon_list(clipped):
-                if polygon.is_empty or polygon.area <= 0.01:
-                    continue
+        return ensure_polygonal(
+            make_valid_if_needed(
+                geometry.intersection(field_poly),
+                fix_invalid=config.fix_invalid_geometries,
+            )
+        )
 
-                if primitive_min_area_m2 > 0 and polygon.area < primitive_min_area_m2:
-                    continue
+    if coverage_method == "mrr" and config.overlap_resolution == "merge":
+        candidates = _merge_overlapping_rectangles(
+            candidates,
+            restrict_to_field,
+            fix_invalid=config.fix_invalid_geometries,
+        )
 
-                raw_geometries.append(polygon)
+    raw_geometries: list[Polygon] = []
+
+    primitive_min_area_m2 = (
+        0.0 if coverage_method in SMALL_PRIMITIVE_METHODS else config.min_polygon_area_m2
+    )
+
+    for candidate in candidates:
+        for polygon in to_polygon_list(restrict_to_field(candidate)):
+            if polygon.is_empty or polygon.area <= 0.01:
+                continue
+
+            if primitive_min_area_m2 > 0 and polygon.area < primitive_min_area_m2:
+                continue
+
+            raw_geometries.append(polygon)
 
     final_min_area_m2 = (
         0.0 if coverage_method in SMALL_PRIMITIVE_METHODS else config.min_polygon_area_m2
@@ -262,6 +272,61 @@ def _subtract_obstacle_union(
     result = polygon.difference(obstacle_union)
 
     return ensure_polygonal(make_valid_if_needed(result, fix_invalid=fix_invalid))
+
+
+def _merge_overlapping_rectangles(
+    candidates: Sequence[PolygonalGeometry],
+    restrict_to_field: Callable[[PolygonalGeometry], PolygonalGeometry],
+    *,
+    fix_invalid: bool,
+) -> list[PolygonalGeometry]:
+    """Replace overlapping rectangles with a single shape until none overlap.
+
+    Each overlapping pair becomes the minimum rotated rectangle of both, or their union when that
+    rectangle would leave more than 10% of its area empty. A looser limit makes rectangles grow into
+    their neighbors and cascade over the whole field. Overlap is tested inside the sprayable area
+    only, so rectangles that meet across an obstacle or outside the field stay separate. Every merge
+    removes one shape, so the loop always ends.
+    """
+
+    pending = sorted(candidates, key=lambda geometry: geometry.area)
+
+    done: list[tuple[PolygonalGeometry, PolygonalGeometry]] = []
+
+    while pending:
+        current = pending.pop()
+
+        inside = restrict_to_field(current)
+
+        if inside.is_empty:
+            continue
+
+        hit = next(
+            (
+                index
+                for index, (_, other) in enumerate(done)
+                if inside.intersects(other)
+                and inside.intersection(other).area > MIN_OVERLAP_AREA_M2
+            ),
+            None,
+        )
+
+        if hit is None:
+            done.append((current, inside))
+
+            continue
+
+        merged = ensure_polygonal(
+            make_valid_if_needed(unary_union([current, done.pop(hit)[0]]), fix_invalid=fix_invalid)
+        )
+
+        rectangle = merged.minimum_rotated_rectangle
+
+        fills_rectangle = merged.area >= MERGED_RECTANGLE_MIN_FILL * rectangle.area
+
+        pending.append(rectangle if fills_rectangle else merged)
+
+    return [geometry for geometry, _ in done]
 
 
 def _resolve_overlapping_geometries(

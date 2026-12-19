@@ -19,6 +19,9 @@ SUPPORTED_COVERAGE_METHODS = {
 }
 
 
+SUPPORTED_OVERLAP_RESOLUTIONS = {"merge", "trim"}
+
+
 COVERAGE_METHOD_ALIASES: dict[str, str] = {
     "minimum-rotated-rectangle": "mrr",
     "minimum-rotated-rectangles": "mrr",
@@ -80,6 +83,8 @@ class AlgorithmConfig:
     rectangle_min_fill_ratio: float = 0.45
 
     rectangle_max_depth: int = 6
+
+    overlap_resolution: str = "merge"
 
     max_polygon_sides: int = 16
 
@@ -204,6 +209,12 @@ class AlgorithmConfig:
 
         if int(self.max_polygon_sides) < 4:
             raise ValueError("Invalid parameter (max_polygon_sides): value must be >= 4")
+
+        if self.overlap_resolution not in SUPPORTED_OVERLAP_RESOLUTIONS:
+            raise ValueError(
+                "Invalid parameter (overlap_resolution): "
+                f"{self.overlap_resolution!r}. Use merge or trim."
+            )
 
         normalize_coverage_method(self.coverage_method)
 
